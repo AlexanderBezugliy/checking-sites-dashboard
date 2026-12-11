@@ -4,7 +4,12 @@ export const config = {
   remoteStatusUrl:
     "https://raw.githubusercontent.com/AlexanderBezugliy/checking-sites/main/status.json",
   /**
-   * Если утренний publish снова сотрёт `gsc`, берём последний снимок с дневным рядом.
+   * Ряд кликов по дням: старые сутки плюс свежий добор из Search Console.
+   * Живой status.json клики не приносит, поэтому панель читает этот файл.
+   */
+  gscHistoryUrl: "/gsc-history.json",
+  /**
+   * Запасной снимок, если своего ряда ещё нет.
    * Используется, только когда в текущем файле показов нет.
    */
   gscFallbackStatusUrl:

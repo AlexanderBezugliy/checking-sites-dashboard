@@ -1,5 +1,5 @@
 import { config } from "../config";
-import { mergeGsc, payloadHasGsc } from "./gsc";
+import { applyGscHistory, isGscHistory, mergeGsc, payloadHasGsc } from "./gsc";
 import { withoutRetiredSites } from "./retired";
 import type { DataSource, StatusPayload } from "../types";
 
@@ -21,6 +21,12 @@ async function fetchJson(url: string): Promise<unknown> {
 }
 
 async function withGsc(payload: StatusPayload): Promise<StatusPayload> {
+  try {
+    const history = await fetchJson(config.gscHistoryUrl);
+    if (isGscHistory(history)) return applyGscHistory(payload, history);
+  } catch {
+    /* своего ряда ещё нет — ниже запасной снимок */
+  }
   if (payloadHasGsc(payload)) return payload;
   try {
     const fallback = await fetchJson(config.gscFallbackStatusUrl);

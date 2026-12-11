@@ -30,6 +30,32 @@ export function gscPeriodDays(id: GscPeriodId): number {
   return GSC_PERIODS.find((item) => item.id === id)?.days ?? 14;
 }
 
+export type GscHistoryHost = {
+  siteUrl?: string | null;
+  days?: GscInfo["days"];
+  /** Конец окна этого сайта. Нет ключа — общий `end` файла. */
+  end?: string;
+  checked_at?: string;
+  error?: string | null;
+};
+
+export type GscHistoryFile = {
+  gsc_last_update: string;
+  end: string;
+  hosts: Record<string, GscHistoryHost>;
+};
+
+export function isGscHistory(value: unknown): value is GscHistoryFile {
+  if (!value || typeof value !== "object") return false;
+  const file = value as GscHistoryFile;
+  return (
+    typeof file.gsc_last_update === "string" &&
+    typeof file.end === "string" &&
+    !!file.hosts &&
+    typeof file.hosts === "object"
+  );
+}
+
 function addDays(ymd: string, days: number): string {
   const [year, month, day] = ymd.split("-").map(Number);
   const utc = new Date(Date.UTC(year, month - 1, day));
@@ -289,6 +315,64 @@ export function payloadHasGsc(payload: StatusPayload): boolean {
 }
 
 /** К утреннему status.json приклеить клики из снимка, где блок Google ещё был. */
+function gscFromHistory(host: GscHistoryHost, fallbackEnd: string, checkedAt: string): GscInfo | null {
+  const end = host.end || fallbackEnd;
+  if (!end) return null;
+  const days = (host.days ?? []).filter(isGscDay);
+  const start = addDays(end, -13);
+  const prevEnd = addDays(start, -1);
+  const prevStart = addDays(prevEnd, -13);
+  const current = sumGscDays(days, start, end);
+  const prev = sumGscDays(days, prevStart, prevEnd);
+  return {
+    siteUrl: host.siteUrl ?? null,
+    start,
+    end,
+    prev_start: prevStart,
+    prev_end: prevEnd,
+    clicks: current.clicks,
+    impressions: current.impressions,
+    ctr: current.ctr,
+    position: current.position,
+    prev_clicks: prev.clicks,
+    prev_impressions: prev.impressions,
+    prev_ctr: prev.ctr,
+    prev_position: prev.position,
+    checked_at: host.checked_at || checkedAt,
+    error: host.error ?? null,
+    days,
+  };
+}
+
+/** Подменяет клики рядом с аптаймом. Старые дни остаются внутри `days`. */
+export function applyGscHistory(current: StatusPayload, history: GscHistoryFile): StatusPayload {
+  const hosts = history.hosts ?? {};
+  if (!Object.keys(hosts).length) return current;
+  return {
+    ...current,
+    gsc_last_update: history.gsc_last_update || current.gsc_last_update || null,
+    data: current.data.map((row) => {
+      const saved = hosts[hostnameOf(row.url)];
+      if (!saved) return row;
+      const gsc = gscFromHistory(saved, history.end, history.gsc_last_update);
+      return gsc ? { ...row, gsc } : row;
+    }),
+  };
+}
+
+/** Окно подписи: самый поздний конец, чтобы свежий ряд не проигрывал старому. */
+export function latestPeriodGsc<T extends { gsc?: GscInfo | null }>(
+  rows: T[],
+): GscInfo | null | undefined {
+  let best: GscInfo | null | undefined;
+  for (const row of rows) {
+    const info = row.gsc;
+    if (!info?.end) continue;
+    if (!best?.end || info.end > best.end) best = info;
+  }
+  return best;
+}
+
 export function mergeGsc(current: StatusPayload, source: StatusPayload): StatusPayload {
   const byHost = new Map<string, GscInfo>();
   for (const row of source.data) {

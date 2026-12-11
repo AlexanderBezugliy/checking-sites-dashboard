@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { ShinyButton } from "./ShinyButton";
-import { formatMs } from "../lib/format";
+import { formatKyiv, formatMs } from "../lib/format";
 import { fleetHostSet, isFleetDrop, isSiteUpForDashboard } from "../lib/drop";
 import {
   indexHomeLabel,
@@ -43,6 +43,7 @@ import {
   gscPeriodDays,
   gscPeriodSentence,
   gscTitle,
+  latestPeriodGsc,
   positionFoot,
   projectGsc,
   shareFoot,
@@ -148,12 +149,14 @@ export function SiteTable({
   metrics,
   filter,
   jumpToken = 0,
+  gscCheckedAt = null,
   onFilterChange,
 }: {
   rows: SiteRow[];
   metrics: Metrics;
   filter: TableFilter;
   jumpToken?: number;
+  gscCheckedAt?: string | null;
   onFilterChange: (filter: TableFilter) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -295,7 +298,7 @@ export function SiteTable({
   }
   const sortChoices = SORT_OPTIONS.filter((option) => !hiddenSorts.has(option.key));
   const gscWindow = gscFleetWindow(viewed);
-  const gscSentence = gscPeriodSentence(viewed.find((row) => row.gsc?.start && row.gsc?.end)?.gsc);
+  const gscSentence = gscPeriodSentence(latestPeriodGsc(viewed));
   const showGscPeriod = rows.some((row) => row.gsc != null);
   const sortLabel = sortChoices.find((option) => option.key === sortKey)?.label ?? sortKey;
   const activeFilter = filterCaption(filter, metrics);
@@ -386,6 +389,9 @@ export function SiteTable({
             </select>
           </label>
           {gscSentence ? <p className="gsc-period-dates">{gscSentence}</p> : null}
+          {gscCheckedAt ? (
+            <p className="gsc-period-dates">Проверено {formatKyiv(gscCheckedAt)}</p>
+          ) : null}
           {gscWindow ? <p className="gsc-range sr-only">{gscWindow}</p> : null}
         </div>
       ) : null}

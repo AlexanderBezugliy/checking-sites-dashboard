@@ -33,6 +33,7 @@ export default function App() {
             metrics={metrics}
             filter={filter}
             jumpToken={tableJump}
+            gscCheckedAt={payload.gsc_last_update}
             onFilterChange={setFilter}
           />
         </>

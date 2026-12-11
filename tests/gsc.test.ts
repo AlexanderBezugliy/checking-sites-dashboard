@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countFoot, formatGscRange, gscPeriodSentence, gscWasAbsent, mergeGsc, payloadHasGsc, percentChange, positionChange, positionFoot, projectGsc, shareFoot, sumGscDays } from "../src/lib/gsc";
+import { applyGscHistory, countFoot, formatGscRange, gscPeriodSentence, gscWasAbsent, latestPeriodGsc, mergeGsc, payloadHasGsc, percentChange, positionChange, positionFoot, projectGsc, shareFoot, sumGscDays } from "../src/lib/gsc";
 import type { SiteRow, StatusPayload } from "../src/types";
 
 describe("gsc deltas", () => {
@@ -77,6 +77,45 @@ describe("gsc deltas", () => {
     expect(week?.prev_clicks).toBe(5);
     expect(projectGsc({ clicks: 35, impressions: 100, start: "2026-09-08", end: "2026-09-21" }, 14)?.clicks).toBe(35);
     expect(projectGsc({ clicks: 35, impressions: 100, end: "2026-09-21" }, 7)?.impressions).toBeNull();
+  });
+
+  it("keeps older click days and opens the window on the new end", () => {
+    const current: StatusPayload = {
+      last_update: "2026-12-11T08:01:11.535Z",
+      total_sites: 1,
+      alive_count: 1,
+      failed_count: 0,
+      data: [
+        {
+          url: "https://ek333official.com",
+          status: 200,
+          ok: true,
+          alive: true,
+        },
+      ],
+    };
+    const merged = applyGscHistory(current, {
+      gsc_last_update: "2026-12-11T09:00:00.000Z",
+      end: "2026-12-08",
+      hosts: {
+        "ek333official.com": {
+          siteUrl: "sc-domain:ek333official.com",
+          days: [
+            ["2026-10-19", 1, 4, 8.5],
+            ["2026-12-01", 2, 10, 3],
+          ],
+        },
+      },
+    });
+    const gsc = merged.data[0].gsc;
+    expect(merged.gsc_last_update).toBe("2026-12-11T09:00:00.000Z");
+    expect(gsc?.end).toBe("2026-12-08");
+    expect(gsc?.days).toHaveLength(2);
+    expect(gsc?.start).toBe("2026-11-25");
+    expect(gsc?.clicks).toBe(2);
+    expect(gsc?.impressions).toBe(10);
+    expect(projectGsc(gsc, 180)?.clicks).toBe(3);
+    expect(latestPeriodGsc([{ gsc: { end: "2026-10-19" } }, { gsc }])?.end).toBe("2026-12-08");
   });
 
   it("writes the period as dates a new reader can follow", () => {
